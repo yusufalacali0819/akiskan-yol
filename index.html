@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Akışkan Yol kavşak simülasyonu</title>
+<meta name="claude:search" content="Dört kollu bir kavşakta araçların hareketini canlı gösteren bir trafik simülasyonu. Sabit ve araç algılamalı (akıllı) trafik ışığı, tek araçlı ve uyumlu fermuar kavşak ile tek şeritli dönel kavşak seçilip trafik yoğunluğu, ana yol dağılımı, yaya isteği, sürücü uyumu ve kırmızıda geçen sürücü oranı ayarlanabilir. Kuşbakışı asfalt kavşak çizimi, renkli araçlar ve yayalar, canlı olay akışı, tıklanan aracın hikâyesini gösteren araç kartı, yol kenarında hız tavsiyesi gösteren LED tabelalar, araç kartında hız grafiği, insan sürücü ve otonom araç modu, beş sistemin kayıp süre, durma, yaya bekleme ve kaza riskini ortalama ± standart sapmayla karşılaştıran çubuk grafikler ve trafik yoğunluğunu tarayıp Excel'e kopyalanabilen bir deney tablosu içerir.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eceef0,#14171a);--ink:light-dark(#111417,#eef0f2);--mut:light-dark(#555c63,#a3abb3);--card:light-dark(#fff,#1d2125);--line:light-dark(#d4d8dc,#30363c);--yel:#ffc400;--red:#e5322d;--grn:#14a44d;--blu:#2a6fdb}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:#24282c;color:#fff;border-bottom:6px solid var(--yel)}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{margin:.4em 0 0;color:#c9ced3;max-width:70ch}
+</style>
+<header class="band"><div class="wrap">
+<h1>Akışkan Yol kavşak simülasyonu</h1>
+<p>Sabit ve akıllı trafik ışığı, hız tavsiyeli fermuar kavşak ve dönel kavşağı aynı trafikte karşılaştırın. Ayarları değiştirin, araçların nasıl geçtiğini izleyin, bir araca tıklayıp hız grafiğine bakın.</p>
+</div></header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(16px,3vw,36px);align-items:start}
+@media(max-width:820px){.main{grid-template-columns:minmax(0,1fr)}}
+#sahne{width:100%;aspect-ratio:1;display:block;border-radius:6px;background:#5d7a52}
+.panel{display:grid;gap:18px}
+.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;background:var(--ink);border:2px solid var(--ink);border-radius:6px;overflow:hidden}
+.seg button{font:600 15px/1.2 Barlow,sans-serif;min-height:48px;padding:6px;border:0;background:var(--card);color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg .genis{grid-column:span 2}
+label{font-weight:600;display:flex;justify-content:space-between;gap:8px}
+label output{font-variant-numeric:tabular-nums;color:var(--mut)}
+input[type=range]{width:100%;height:44px;accent-color:var(--yel)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:6px;border:2px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer}
+.row button.tog[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.row button.ana{background:var(--yel);border-color:var(--yel);color:#111}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blu);outline-offset:2px}
+.ist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.ist div{background:var(--card);padding:10px 12px}
+.ist b{display:block;font:700 30px/1.1 "Barlow Semi Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.ist span{color:var(--mut);font-size:14px}
+.lej{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mut)}
+.lej i{display:inline-block;width:14px;height:8px;border-radius:2px;margin-right:6px;vertical-align:middle}
+</style>
+<style>
+.sahne-k{position:relative}
+.durum{position:absolute;left:10px;top:10px;right:10px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+.durum span{background:rgba(20,23,26,.82);color:#fff;font:600 14px/1.2 Barlow,sans-serif;padding:6px 10px;border-radius:4px}
+.durum span.ana{background:var(--yel);color:#111}
+.oyn{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.oyn .seg{grid-template-columns:repeat(5,minmax(0,1fr));flex:1 1 260px}
+.oyn .seg button{min-height:44px}
+.oyn>button{font:600 16px Barlow,sans-serif;min-height:48px;padding:0 16px;border-radius:6px;border:2px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer}
+.oyn>button.ana{background:var(--yel);border-color:var(--yel);color:#111;min-width:7.5em}
+.alt2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;margin-top:14px}
+@media(max-width:560px){.alt2{grid-template-columns:minmax(0,1fr)}}
+.kart{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+.kart h3{margin:0 0 8px;font:700 18px "Barlow Semi Condensed",sans-serif}
+.olay{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px;line-height:1.35;min-height:13em}
+.olay li{display:grid;grid-template-columns:3.2em 10px minmax(0,1fr);gap:8px;align-items:baseline}
+.olay time{color:var(--mut);font-variant-numeric:tabular-nums}
+.olay i{width:10px;height:10px;border-radius:2px;display:inline-block;transform:translateY(1px)}
+.olay li.yeni{animation:gir .5s ease-out}
+@keyframes gir{from{opacity:0;transform:translateX(-6px)}}
+.sec-b{font-size:14px;line-height:1.4}
+.sec-b dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;margin:8px 0 0}
+.sec-b dt{color:var(--mut)}.sec-b dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.sec-b p{margin:0}
+.grup{border:0;margin:0;padding:0;display:grid;gap:10px}
+.grup legend{font:700 13px Barlow,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);padding:0;margin-bottom:6px}
+.acik{font-size:14px;color:var(--mut);margin:6px 0 0;line-height:1.4}
+.uyari{font-size:14px;margin:0;padding:8px 10px;border-left:4px solid var(--yel);background:var(--card)}
+.uyari:empty{display:none}
+fieldset[disabled]>div{opacity:.45}
+</style>
+<section class="band"><div class="wrap main">
+<div>
+<div class="sahne-k">
+<canvas id="sahne" aria-label="Kuşbakışı dört kollu kavşak ve hareket eden araçlar. Bir araca tıklayarak ne yaşadığını görebilirsiniz."></canvas>
+<div class="durum" id="durum" aria-live="off"></div>
+</div>
+<div class="oyn">
+<button id="oynat" class="ana">❚❚ Durdur</button>
+<div class="seg" role="group" aria-label="Oynatma hızı" id="hizlar"></div>
+<button id="basa">↺ Baştan</button>
+</div>
+<div class="lej" style="margin-top:10px">
+<span><i style="background:#f4f6f8;outline:1px solid #999"></i>Serbest geçiş</span>
+<span><i style="background:var(--yel)"></i>Tavsiyeyle yavaşladı</span>
+<span><i style="background:var(--red)"></i>Duruyor, sırasını bekliyor</span>
+<span><i style="background:#9fb7ff"></i>Tavsiyeye uymayan sürücü</span>
+<span><i style="background:#e23ad8"></i>Kırmızıda geçen sürücü</span>
+<span><i style="background:#1e88ff;border-radius:50%;width:8px"></i>Yaya</span>
+<span><i style="background:#ff2a2a;width:6px"></i>Fren lambası: yavaşlıyor ya da duruyor</span>
+</div>
+<div class="alt2">
+<div class="kart"><h3>Ne oldu?</h3><ol class="olay" id="olaylar" aria-live="polite"></ol></div>
+<div class="kart sec-b" id="secili"><h3>Araç kartı</h3><p>Kavşaktaki bir araca tıklayın: nereden gelip nereye gittiğini, ne kadar beklediğini ve neden beklediğini burada görün.</p></div>
+</div>
+</div>
+<div class="panel">
+<fieldset class="grup"><legend>1. Kavşak sistemi</legend>
+<div class="seg" role="group" aria-label="Kavşak sistemi">
+<button id="m-sinyal" data-m="sinyal">Trafik ışığı (sabit)</button>
+<button id="m-akilli" data-m="akilli">Akıllı ışık</button>
+<button id="m-tek" data-m="tek">Fermuar: tek araç</button>
+<button id="m-uyumlu" data-m="uyumlu">Fermuar: uyumlu</button>
+<button id="m-donel" data-m="donel" class="genis">Dönel kavşak</button>
+</div>
+<p class="acik" id="m-acik"></p>
+</fieldset>
+<fieldset class="grup"><legend>2. Araçlar</legend>
+<div class="seg" role="group" aria-label="Sürücü tipi">
+<button data-s="insan">İnsan sürücü</button>
+<button data-s="otonom">Otonom araç</button>
+</div>
+<p class="acik" id="s-acik"></p>
+</fieldset>
+<fieldset class="grup"><legend>3. Trafik</legend>
+<div class="seg" role="group" aria-label="Trafik dağılımı">
+<button id="d-esit" data-d="esit">Dört kol eşit</button>
+<button id="d-ana" data-d="ana">Ana yol %70 (K–G)</button>
+</div>
+<div><label for="talep">Trafik yoğunluğu <output id="o-talep"></output></label><input id="talep" type="range" min="300" max="1500" step="50" value="900"></div>
+<div><label for="yaya">Yaya isteği <output id="o-yaya"></output></label><input id="yaya" type="range" min="0" max="120" step="15" value="30"></div>
+</fieldset>
+<fieldset class="grup" id="g-surucu"><legend>4. Sürücü davranışı</legend>
+<div><label for="uyum">Tavsiyeye uyan sürücü <output id="o-uyum"></output></label><input id="uyum" type="range" min="50" max="100" step="5" value="85"></div>
+<div><label for="ihlal">Kırmızıda geçen, hiç uymayan sürücü <output id="o-ihlal"></output></label><input id="ihlal" type="range" min="0" max="10" step="1" value="3"></div>
+<div class="row"><button id="koruma" class="tog" aria-pressed="true">İhlalci koruması: açık</button></div>
+</fieldset>
+<p class="uyari" id="not-ayar"></p>
+<div class="ist">
+<div><b id="s-saat">0:00</b><span>Geçen süre (dk:sn)</span></div>
+<div><b id="s-arac">0</b><span>Geçen araç</span></div>
+<div><b id="s-gec">–</b><span>Ortalama gecikme (s/araç)</span></div>
+<div><b id="s-dur">–</b><span>Durmak zorunda kalan</span></div>
+<div><b id="s-yaya">–</b><span>Ortalama yaya bekleme (s)</span></div>
+<div><b id="s-risk">0</b><span>Kaza riski (çatışma)</span></div>
+</div>
+</div>
+</div></section>
+
+<style>
+.kars{background:var(--card);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.kars h2{font-size:clamp(26px,3.6vw,36px);margin-bottom:6px}
+.kars>div>p{color:var(--mut);margin:0 0 18px;max-width:70ch}
+.cub{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,3vw,40px)}
+@media(max-width:700px){.cub{grid-template-columns:minmax(0,1fr)}}
+.cub h3{margin:0 0 10px;font:600 17px Barlow,sans-serif}
+.bar{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:10px;align-items:center;margin-bottom:10px;font-size:15px}
+.bar>div{background:var(--bg);border-radius:4px;height:30px;position:relative}
+.bar>div>i{display:block;height:100%;border-radius:4px;background:light-dark(#b8c1ca,#4b545c)}
+.bar>div>em{position:absolute;left:8px;top:50%;transform:translateY(-50%);font:600 15px Barlow,sans-serif;font-style:normal;font-variant-numeric:tabular-nums;color:var(--ink)}
+.bar.sec>div>i{background:var(--yel)}
+.bar>div>i.geo{position:absolute;top:0;opacity:.45}
+.not-k{font-size:14px;color:var(--mut);margin:4px 0 0}
+</style>
+<section class="band kars"><div class="wrap">
+<h2 id="k-baslik">Beş sistemin karşılaştırması</h2>
+<p id="k-alt"></p>
+<p class="uyari" id="k-fark" style="margin-bottom:18px"></p>
+<div class="cub">
+<div><h3>Araç başına kayıp süre (saniye)</h3><div id="c-gec"></div><p class="not-k">Koyu: çizgide bekleme. Açık: kavşağın içinde yavaş ya da uzun yoldan geçmenin ek süresi.</p></div>
+<div><h3>Durmak zorunda kalan araç (%)</h3><div id="c-dur"></div></div>
+<div><h3>Yaya bekleme süresi (saniye)</h3><div id="c-yaya"></div></div>
+<div><h3>Kaza riski (saatte çatışma)</h3><div id="c-risk"></div></div>
+</div>
+<p class="not-k">Her değer 1 saatlik trafiğin 10 tekrarının ortalamasıdır; ± işaretinden sonraki sayı standart sapmadır. Aynı ayarlar her zaman aynı sonucu verir.</p>
+</div></section>
+
+<style>
+.deney h2{font-size:clamp(26px,3.6vw,36px);margin-bottom:6px}
+.deney>div>p{color:var(--mut);margin:0 0 14px;max-width:75ch}
+.dkont{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.dkont select{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 10px;border:2px solid var(--ink);border-radius:6px;background:var(--card);color:var(--ink)}
+.dkont button{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:6px;border:2px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer}
+.dkont button.ana{background:var(--yel);border-color:var(--yel);color:#111}
+.ilerle{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-bottom:12px}.ilerle i{display:block;height:100%;width:0;background:var(--yel)}
+.scroll{overflow-x:auto}
+#dt{border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;min-width:820px;width:100%;background:var(--card)}
+#dt th,#dt td{border:1px solid var(--line);padding:6px 8px;text-align:right;white-space:nowrap}
+#dt th{background:var(--bg);font-weight:600}#dt td:first-child,#dt th:first-child{text-align:left}
+#dt td.en{font-weight:700;background:light-dark(#fff4cc,#3a3214)}
+#dt td.tik{color:var(--mut)}
+#kopyaAlan{width:100%;min-height:120px;font:13px/1.4 ui-monospace,monospace;margin-top:10px;display:none}
+</style>
+<section class="band deney"><div class="wrap">
+<h2>Deney tablosu</h2>
+<p>Seçili ayarlarla (sürücü türü, trafik dağılımı, yaya isteği, uyum, ihlal ve koruma) trafik yoğunluğunu baştan sona tarar. Her hücre 1 saatlik trafiğin 10 tekrarının ortalaması ± standart sapmasıdır. Her satırda en az kayıp süre kalın ve sarıyla işaretlenir. Kopyaladığınız tablo Excel'e doğrudan yapıştırılabilir.</p>
+<div class="dkont">
+<select id="aralik" aria-label="Tarama aralığı">
+<option value="150">300–1500 araç/saat, 150'lik adım (9 düzey)</option>
+<option value="ince">1150–1400 araç/saat, 50'lik adım (6 düzey)</option>
+<option value="50">300–1500 araç/saat, 50'lik adım (25 düzey)</option>
+</select>
+<button id="tara" class="ana">Taramayı başlat</button>
+<button id="kopya" disabled>Özeti kopyala</button>
+<button id="kopyaT" disabled>Tek tek tekrarları kopyala</button>
+<span id="dDurum" style="color:var(--mut)"></span>
+</div>
+<div class="ilerle"><i id="ilerle"></i></div>
+<div class="scroll"><table id="dt"></table></div>
+<textarea id="kopyaAlan" readonly aria-label="Kopyalanacak tablo"></textarea>
+</div></section>
+
+<style>
+.not{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,3vw,40px)}
+@media(max-width:700px){.not{grid-template-columns:minmax(0,1fr)}}
+.not h2{font-size:26px;margin-bottom:8px}
+.not ul{margin:0;padding-left:1.2em}
+.not li{margin-bottom:6px}
+.not p{margin:0 0 8px}
+small{color:var(--mut);font-size:14px}
+</style>
+<section class="band"><div class="wrap not">
+<div>
+<h2>Model nasıl çalışıyor?</h2>
+<ul>
+<li>Dört kol, her kolda tek şerit. Araçlar rastgele (Poisson) gelir: %25 sola, %50 düz, %25 sağa.</li>
+<li><b>Trafik ışığı (sabit):</b> İki fazlı (Kuzey-Güney, Doğu-Batı). Her yoğunlukta 40–120 s arası devre süreleri ayrı rastgele denemelerle sınanır, gecikmesi en düşük olan kullanılır. Kırmızıda duran araç yeşilden 2 s sonra kalkar; sonra düz giden 2 s, dönen 2,5 s arayla geçer. Sarı 3 s, tüm-kırmızı 2 s. Sola dönen araç, karşıdan gelen düz ve sağa giden araçlara yol verir; boşluk bulamazsa sarıda kavşağı boşaltır.</li>
+<li><b>Akıllı ışık:</b> Araç algılamalı ışık. Yeşil en az 7 s (yaya varsa 10 s), en fazla 45 s yanar. Yeşil yanan yönde kuyruk biter ve 3 s araç gelmezse, karşı yönde bekleyen varsa ışık değişir; kimse beklemiyorsa yeşil yanmaya devam eder.</li>
+<li><b>Fermuar:</b> Her araca kavşağa gireceği an atanır. Sürücü 200 m'lik tavsiye bölgesinde yavaşlayıp durmadan geçer. Erken varan bekler.</li>
+<li><b>Dönel kavşak:</b> Tek şeritli, dönel yol yarıçapı 14 m, hız 23 km/sa. Giren araç dönel yoldaki araçlara yol verir: önden 3 s, arkadan 1 s boşluk ister. Aynı koldan art arda girişler en az 3 s arayla olur. Yayalar zebra geçitte önceliklidir: çıkan araç, geçitte yaya varsa durur; arkasından gelen de bekliyorsa dönel yol o noktada kapanır.</li>
+<li><b>Kayıp süre:</b> Çizgide bekleme ile kavşağın içinde yavaş ya da uzun yoldan geçmenin, 40 km/sa ile düz geçişe göre ek süresinin toplamı.</li>
+<li><b>Tek araç modu:</b> Kavşakta aynı anda tek araç bulunur. <b>Uyumlu mod:</b> Birbirini kesmeyen hareketler (karşılıklı düz geçişler, aynı çıkışa gitmeyen sağa dönüşler) birlikte geçer. Sola dönüş, sağa dönüşler dışında her hareketle çatışır.</li>
+<li>Dönüş hızları savrulma sınırından gelir: sol 18,7 km/sa, sağ 10,8 km/sa. Tavsiyeye uymayan sürücü kavşak doluysa 50 m'de sarı ve kırmızıyla durdurulur.</li>
+<li><b>Yayalar:</b> Rastgele bir kolda 10 s geçer; o koldan gelen ya da o kola dönen araçlar bekler. Trafik ışığında yaya, geçtiği kolun trafiği kırmızıyken diğer fazın yeşiliyle geçer.</li>
+<li><b>Kırmızıda geçen sürücü:</b> Tabelaya da ışığa da uymaz, tam hızla girer. Koruma açıkken 50 m'deki radar onu fark eder: yolunu kesecek araçlardan durabilecek mesafede olanlara (1,2 s tepki, 3 m/s² fren) kırmızı yakılır, henüz yola çıkmamış yayalar bekletilir. Durdurulamayan her çatışma bir kaza riski sayılır. Klasik ışıkta böyle bir algılama yoktur.</li>
+</ul>
+</div>
+<div>
+<h2>Sınırlılıklar</h2>
+<p>Model gerçek trafik verisiyle doğrulanmamıştır. Kuyruktaki araçlar yolda yer kaplamaz (arka kavşakları tıkamaz); her kolda tek şerit vardır ve bütün araçlar otomobildir.</p>
+<p>Dönel kavşakta kurallara uymayan sürücü modellenmemiştir. Akıllı ışık yalnızca araç sayar; trafiği önceden tahmin etmez.</p>
+<p><b>Otonom araç modu:</b> Bütün araçlar tavsiyeye uyar, kavşağa ±0,1 s hatayla varır ve kimse kırmızıda geçmez. Trafik ışığının ve dönel kavşağın kuralları değişmez; otonom araç yalnızca kurallara tam uyar.</p>
+<p><small>Bu sayfa, akiskan_yol_sim.py dosyasındaki modeli tarayıcıda çalıştırır. Karşılaştırma ve deney tablosu, 1 saatlik trafiğin 10 tekrarının (rastgele sayı tohumları 100–109) ortalaması ± standart sapmasıdır.</small></p>
+</div>
+</div></section>
+
+<script>
+{
+// ---------- MODEL (akiskan_yol_sim.py ile aynı) ----------
+const V0=40/3.6,A_HIZ=2,B_FREN=3,DUR_CEZA=V0/(2*B_FREN)+V0/(2*A_HIZ),KALKIS=2;
+const W=12,YOL={sol:Math.PI/2*3*W/4,duz:W,sag:Math.PI/2*W/4};
+const GECIS={sol:Math.sqrt(27),duz:V0,sag:3};
+const L_ARAC=4.5,EMN=2,TAV_L=200,V_MIN=15/3.6,HATA=0.7,YAYA_ORAN=30,YAYA_SURE=10,SURE=3600;
+const KOL=['K','G','D','B'],FAZ={K:0,G:0,D:1,B:1},KARSI={K:'G',G:'K',D:'B',B:'D'};
+const CIKIS={'K.duz':'G','K.sag':'B','K.sol':'D','G.duz':'K','G.sag':'D','G.sol':'B','D.duz':'B','D.sag':'K','D.sol':'G','B.duz':'D','B.sag':'G','B.sol':'K'};
+const tau=m=>(YOL[m]+L_ARAC+EMN)/GECIS[m];
+const enerji=v=>0.5*(V0*V0-v*v);
+
+function rng(seed){let a=seed>>>0;const u=()=>{a=(a+0x6D2B79F5)>>>0;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296};
+  return{r:u,exp:l=>-Math.log(1-u())/l,gauss:(m,s)=>m+s*Math.sqrt(-2*Math.log(1-u()))*Math.cos(2*Math.PI*u())}}
+function donus(R){const x=R.r();return x<.25?'sol':x<.75?'duz':'sag'}
+const DAG={esit:{K:.25,G:.25,D:.25,B:.25},ana:{K:.35,G:.35,D:.15,B:.15}};
+function araclar(talep,R,dag=DAG.esit){const o=[];for(const k of KOL){const l=talep*dag[k]/3600;let t=R.exp(l);while(t<SURE){o.push({t,k,m:donus(R)});t+=R.exp(l)}}return o.sort((a,b)=>a.t-b.t)}
+function catisir(k1,m1,k2,m2){
+  if(k1===k2||CIKIS[k1+'.'+m1]===CIKIS[k2+'.'+m2])return true;
+  if(m1==='sag'||m2==='sag')return false;
+  const karsi=KARSI[k1]===k2;
+  if(m1==='duz'&&m2==='duz')return!karsi;
+  return true}
+
+const DURMA=v=>v*1.2+v*v/(2*B_FREN),KONTROL=50;
+function yayaIst(oran,R){const o=[];if(oran<=0)return o;let t=R.exp(oran/3600);while(t<SURE){o.push([t,KOL[Math.floor(R.r()*4)]]);t+=R.exp(oran/3600)}return o}
+function catis(k1,m1,k2,m2){if(k1==='Y'&&k2==='Y')return false;
+  if(k1==='Y')return k2===m1||CIKIS[k2+'.'+m2]===m1;if(k2==='Y')return k1===m2||CIKIS[k1+'.'+m1]===m2;return catisir(k1,m1,k2,m2)}
+function bosluk(rez,t0,d,k,m,tek){for(;;){let e=-1;for(const x of rez)if(x[0]<t0+d&&x[1]>t0&&((tek&&k!=='Y'&&x[2]!=='Y')||catis(k,m,x[2],x[3])))e=Math.max(e,x[1]);if(e<0)return t0;t0=e}}
+const hizKaybi=v=>(V0-v)**2/(2*V0)*(1/B_FREN+1/A_HIZ);
+function kayit(t,k,m,tg,dur,uydu=true,vt=null,ihlal=false,vg=null,sure=null){vg=vg||GECIS[m];const v=dur?0:Math.min(V0,vg,vt||V0);
+  const sr=sure!=null?sure:YOL[m]/GECIS[m];
+  return{t,k,m,tg,dur,uydu,vt,ihlal,tau:sure!=null?sure:tau(m),gec:tg-t+(dur?DUR_CEZA:0),geo:sr-YOL[m]/V0+(dur?0:hizKaybi(Math.min(V0,vg))),en:enerji(v)}}
+function ihlalciGec(t,k,m,rez,arac,yk,koruma,tek,riskler){const d=tau(m);
+  const cak=rez.filter(x=>x[0]<t+d&&x[1]>t&&((tek&&x[2]!=='Y')||catis(k,m,x[2],x[3])));
+  rez.push([t,t+d,k,m,null]);if(!koruma){for(const x of cak)riskler.push(t);return cak.length}
+  const ta=t-KONTROL/V0;let r=0;
+  for(const x of cak){
+    if(x[2]==='Y'){if(x[0]>=ta+1){rez.splice(rez.indexOf(x),1);const y=bosluk(rez,t+d,YAYA_SURE,'Y',x[3]);rez.push([y,y+YAYA_SURE,'Y',x[3],x[4]]);yk[x[4]][1]=y}else{r++;riskler.push(t)}continue}
+    if(x[4]==null){r++;riskler.push(t);continue}
+    const a=arac[x[4]],v=a.vt||V0;
+    if(x[0]-ta>0&&(x[0]-ta)*v>=DURMA(v)){rez.splice(rez.indexOf(x),1);const dd=x[1]-x[0],y=bosluk(rez,t+d+KALKIS,dd,a.k,a.m,tek);rez.push([y,y+dd,a.k,a.m,x[4]]);arac[x[4]]=kayit(a.t,a.k,a.m,y,true,a.uydu,a.vt);arac[x[4]].radar=true}
+    else{r++;riskler.push(t)}}
+  return r}
+function araliklar(G){const ara=(f,t)=>{const L=G[f];let lo=0,hi=L.length-1,r=-1;while(lo<=hi){const m=(lo+hi)>>1;if(L[m][0]<=t){r=m;lo=m+1}else hi=m-1}return r};
+  return{akilli:true,G,yesil:(f,t)=>{const r=ara(f,t);return r>=0&&t<G[f][r][1]?[true,t-G[f][r][0]]:[false,0]},
+    renk:(f,t)=>{const r=ara(f,t);if(r<0)return['r',0];const[a,b]=G[f][r];return t<b?['g',t-a]:t<b+3?['y',0]:['r',0]}}}
+function sabitPlan(C,o){const dg=DAG[o.dag],y0=Math.max(dg.K,dg.G),y1=Math.max(dg.D,dg.B),G=[Math.max((C-10)*y0/(y0+y1),7),Math.max((C-10)*y1/(y0+y1),7)],bas=[0,G[0]+5];
+  const uu=(f,t)=>((t-bas[f])%C+C)%C;
+  return{C,G,bas,yesil:(f,t)=>{const u=uu(f,t);return[u<G[f],u]},sonraki:(f,t)=>bas[f]+(Math.floor((t-bas[f])/C)+1)*C,
+    renk:(f,t)=>{const u=uu(f,t);return u<G[f]?['g',G[f]-u]:u<G[f]+3?['y',0]:['r',0]}}}
+const ilk=(L,x)=>{let lo=0,hi=L.length;while(lo<hi){const m=(lo+hi)>>1;if(L[m]<x)lo=m+1;else hi=m}return lo};
+// Trafik ışığı (sabit ya da akıllı): 0,25 s adımlarla ilerler. Her kolda kuyruk vardır; öndeki araç yeşilde, takip aralığı (düz 2 s, dönüş 2,5 s)
+// dolduğunda ve kavşakta çatışan biri yoksa geçer. Kırmızıda durmuş araç yeşil yandıktan 2 s sonra kalkar.
+// Sola dönen araç, karşıdan gelen düz/sağa giden araçlara yol verir; sarı ışıkta kavşağı boşaltabilir.
+// Akıllı ışık: yeşil en az 7 s (yaya varsa 10 s), en fazla 45 s; yeşil yanan yönde kuyruk bitip 3 s araç gelmezse ve karşı yönde
+// bekleyen varsa ışık değişir. Sarı 3 s + tüm kırmızı 2 s. Yaya, geçtiği kolun trafiği kırmızıyken bir sonraki yeşille geçer.
+function sinyal(talep,R,Cs,o,akilli){const YI=yayaIst(o.yaya,R),AR=araclar(talep,R,DAG[o.dag]),IH=AR.map(()=>R.r()<o.ihlal);
+  const sab=akilli?null:sabitPlan(Cs,o),G=[[[0,Infinity]],[]],kol=[['K','G'],['D','B']],DT=.25;
+  let f=0,gs=0,minG=7;
+  const yesilMi=(ff,t)=>sab?sab.yesil(ff,t)[0]:(ff===f&&t>=gs);
+  const yBas=(ff,t)=>sab?t-sab.yesil(ff,t)[1]:gs;
+  const sariMi=(ff,t)=>{if(sab)return sab.renk(ff,t)[0]==='y';const L=G[ff];for(let j=L.length-1;j>=0&&j>=L.length-2;j--)if(L[j][1]<=t&&t<L[j][1]+3)return true;return false};
+  const Q={K:[],G:[],D:[],B:[]},son={K:-1e9,G:-1e9,D:-1e9,B:-1e9},gel={K:[],G:[],D:[],B:[]},pq=[[],[]],sonGel=[-1e9,-1e9];
+  for(const v of AR)if(v.m!=='sol')gel[v.k].push(v.t);
+  let rez=[];const yk=[],riskler=[],arac=[];let i=0,yi=0,kalan=AR.length,risk=0,t=0;
+  for(;(kalan>0||t<SURE)&&t<SURE+7200;t+=DT){
+    while(yi<YI.length&&YI[yi][0]<=t){const[tq,X]=YI[yi++],g=1-FAZ[X];yk.push([tq,null,X]);
+      if(sab){const s0=sab.sonraki(g,tq);rez.push([s0,s0+YAYA_SURE,'Y',X,yk.length-1]);yk[yk.length-1][1]=s0}else pq[g].push(yk.length-1)}
+    while(i<AR.length&&AR[i].t<=t){const v=AR[i],iv=i++,{k,m}=v,d=tau(m);sonGel[FAZ[k]]=v.t;
+      if(IH[iv]&&!Q[k].length&&v.t>=son[k]+(m==='duz'?2:2.5)){const serbest=yesilMi(FAZ[k],v.t)&&!rez.some(x=>x[0]<v.t+d&&x[1]>v.t&&catis(k,m,x[2],x[3]));
+        if(!serbest){risk+=ihlalciGec(v.t,k,m,rez,arac,yk,false,false,riskler);son[k]=v.t;arac.push(kayit(v.t,k,m,v.t,false,false,null,true));kalan--;continue}}
+      Q[k].push(v)}
+    if(!sab&&t>=gs){const g=1-f,dolu=k=>Q[k].length>0,talepG=kol[g].some(dolu)||pq[g].length>0,bos=!kol[f].some(dolu)&&t-sonGel[f]>=3,e=t-gs;
+      if(talepG&&e>=minG&&(bos||e>=45)){G[f][G[f].length-1][1]=t;f=g;gs=t+5;G[f].push([gs,Infinity]);minG=pq[f].length?10:7;
+        for(const j of pq[f]){rez.push([gs,gs+YAYA_SURE,'Y',yk[j][2],j]);yk[j][1]=gs}pq[f]=[]}}
+    if(rez.length>40)rez=rez.filter(x=>x[1]>t-2);
+    for(const sol of[false,true])for(const k of KOL){const v=Q[k][0];if(!v||(v.m==='sol')!==sol)continue;const ff=FAZ[k],d=tau(v.m),h=v.m==='duz'?2:2.5;
+      const yes=yesilMi(ff,t),sneak=sol&&!yes&&sariMi(ff,t)&&v.t<t-2;if(!yes&&!sneak)continue;
+      let tg=Math.max(v.t,son[k]+h,t-DT);if(yes&&v.t<yBas(ff,t))tg=Math.max(tg,yBas(ff,t)+KALKIS);if(tg>t)continue;
+      if(rez.some(x=>x[0]<tg+d&&x[1]>tg&&catis(k,v.m,x[2],x[3])))continue;
+      let yolVer=false;if(sol&&yes){const kk=KARSI[k],q=Q[kk][0];if(q&&q.m!=='sol')yolVer=true;
+        else{const L=gel[kk];for(let j=ilk(L,t+1e-9);j<L.length&&L[j]<tg+d;j++){yolVer=true;break}}}
+      if(yolVer){v.yol=true;continue}
+      Q[k].shift();rez.push([tg,tg+d,k,v.m,arac.length]);son[k]=tg;const a=kayit(v.t,k,v.m,tg,tg>v.t+1);if(v.yol)a.yol=true;arac.push(a);kalan--}}
+  for(const k of KOL)for(const v of Q[k]){arac.push(kayit(v.t,k,v.m,t,true));kalan--}      // süre bitti (tıkanma)
+  for(const g of[0,1])for(const j of pq[g])yk[j][1]=t;
+  arac.sort((a,b)=>a.t-b.t);
+  return{arac,yk,risk,riskler,P:sab||araliklar(G)}}
+function fermuar(talep,R,mod,o){const tek=mod==='tek',olay=[];
+  for(const[t,X]of yayaIst(o.yaya,R))olay.push([t,1,X]);for(const v of araclar(talep,R,DAG[o.dag]))olay.push([v.t,0,v.k,v.m]);
+  olay.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  let rez=[];const yk=[],arac=[],riskler=[],son={K:-1e9,G:-1e9,D:-1e9,B:-1e9},dmax=TAV_L/V_MIN-TAV_L/V0;let risk=0;
+  for(const e of olay){const t=e[0];rez=rez.filter(x=>x[1]>t-120);
+    if(e[1]===1){const s0=bosluk(rez,t,YAYA_SURE,'Y',e[2]);rez.push([s0,s0+YAYA_SURE,'Y',e[2],yk.length]);yk.push([t,s0,e[2]]);continue}
+    const k=e[2],m=e[3],d=tau(m);
+    if(R.r()<o.ihlal&&t>=son[k]+1.5){risk+=ihlalciGec(t,k,m,rez,arac,yk,o.koruma,tek,riskler);son[k]=t;arac.push(kayit(t,k,m,t,false,false,null,true));continue}
+    const ee=bosluk(rez,Math.max(t,son[k]+1.5),d,k,m,tek),uydu=R.r()<o.uyum,gk=ee-t;let dur=false,vt=null,tg;
+    if(!uydu){if(gk>.3){dur=true;tg=bosluk(rez,ee+KALKIS,d,k,m,tek)}else tg=ee}
+    else if(gk>dmax){dur=true;tg=bosluk(rez,ee+KALKIS,d,k,m,tek)}
+    else{if(gk>.3)vt=TAV_L/(TAV_L/V0+gk);const v=ee+R.gauss(0,o.hata);
+      if(v<ee-1){dur=true;tg=ee}else{tg=bosluk(rez,Math.max(v,ee),d,k,m,tek);if(tg>Math.max(v,ee)+.5)dur=true}}
+    rez.push([tg,tg+d,k,m,arac.length]);son[k]=tg;arac.push(kayit(t,k,m,tg,dur,uydu,vt))}
+  return{arac,yk,risk,riskler}}
+// Dönel kavşak: tek şerit, R=14 m, 23 km/sa; giren araç dönel yoldakine yol verir (önden 3 s, arkadan 1 s boşluk)
+const RD=14,S_D=Math.PI/2*RD,V_C=Math.sqrt(3*RD),L_BAG=6,T_ON=3,T_ARKA=1,T_TAKIP=3,SIRA=['K','B','G','D'],SEG={sag:1,duz:2,sol:3};
+const donelSure=m=>(SEG[m]*S_D+2*L_BAG)/V_C;
+function donel(talep,R,o){const olay=[];for(const[t,X]of yayaIst(o.yaya,R))olay.push([t,1,X]);for(const v of araclar(talep,R,DAG[o.dag]))olay.push([v.t,0,v.k,v.m]);
+  olay.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const gecis={K:[],G:[],D:[],B:[]},bl={K:[],G:[],D:[],B:[]},yp={K:[],G:[],D:[],B:[]},son={K:-1e9,G:-1e9,D:-1e9,B:-1e9},yk=[],arac=[],tb=L_BAG/V_C;
+  const yh={K:[],G:[],D:[],B:[]},cb={K:-1e9,G:-1e9,D:-1e9,B:-1e9};for(const e of olay)if(e[1]===1)yh[e[2]].push(e[0]);   // yayaların geçiş isteği (çıkışta yol vermek için)
+  const ekle=(L,x)=>{let i=L.length;while(i>0&&L[i-1]>x)i--;L.splice(i,0,x)};
+  for(const e of olay){const t=e[0];
+    if(e[1]===1){const X=e[2],s0=Math.max(t,son[X]+1);yp[X].push([s0,s0+YAYA_SURE]);yk.push([t,s0,X]);continue}
+    const k=e[2],m=e[3];let t0=Math.max(t,son[k]+T_TAKIP);
+    for(;;){const b=t0+tb,L=gecis[k];let en=-1;for(const p of L)if(p>b-T_ARKA&&p<b+T_ON)en=Math.max(en,p);
+      if(en>=0){t0=en+T_ARKA-tb+1e-6;continue}
+      let yb=-1;for(const[a,c]of yp[k])if(a<t0+2&&c>t0)yb=Math.max(yb,c);if(yb>=0){t0=yb;continue}
+      // ileriki kollardan katılacak, sıraya girmiş araçların boşluğunu bozma
+      const ii=SIRA.indexOf(k);let ileri=0;
+      for(let j=1;j<SEG[m];j++){const X=SIRA[(ii+j)%4],p=t0+tb+j*S_D/V_C;for(const q of bl[X])if(q>p-T_ON&&q<p+T_ARKA)ileri=Math.max(ileri,q+T_ON-p+1e-6)}
+      if(ileri>0){t0+=ileri;continue}
+      break}
+    const i=SIRA.indexOf(k);for(let j=1;j<SEG[m];j++)ekle(gecis[SIRA[(i+j)%4]],t0+tb+j*S_D/V_C);
+    ekle(bl[k],t0+tb);for(const X of KOL){if(gecis[X].length>300)gecis[X]=gecis[X].filter(p=>p>t-120);if(bl[X].length>300)bl[X]=bl[X].filter(p=>p>t-120)}
+    // çıkış: yaya geçidinde yaya varsa araç durur; önündeki araç da bekliyorsa dönel yolu kapatır
+    const X=CIKIS[k+'.'+m],te=t0+donelSure(m)-tb;let te2=Math.max(te,cb[X]);
+    for(let j=ilk(yh[X],te2-YAYA_SURE-.5);j<yh[X].length&&yh[X][j]<te2+1.5;j++)if(yh[X][j]+YAYA_SURE>te2-.5)te2=yh[X][j]+YAYA_SURE;
+    const ek=te2-te;if(ek>0&&cb[X]>te)for(let q=te;q<te2;q+=1)ekle(gecis[X],q);cb[X]=te2+1.5;
+    son[k]=t0;const a=kayit(t,k,m,t0,t0>t+1||ek>1,true,null,false,V_C,donelSure(m)+ek);if(ek>0)a.cik=ek;arac.push(a)}
+  return{arac,yk,risk:0,riskler:[]}}
+const DEVRE=[40,60,80,100,120],enC={};
+function enIyiC(talep,o){const key=talep+'|'+o.yaya+'|'+o.ihlal+'|'+o.dag+'|'+o.hata;if(enC[key])return enC[key];let b=null,bg=1e18;
+  for(const C of DEVRE){let g=0;for(let i=0;i<4;i++)g+=ozet(sinyal(talep,rng(200+i),C,o)).gec;if(g<bg){bg=g;b=C}}return enC[key]=b}
+function calistir(sis,talep,o,seed){const R=rng(seed);return sis==='sinyal'?sinyal(talep,R,enIyiC(talep,o),o):sis==='akilli'?sinyal(talep,R,0,o,true):sis==='donel'?donel(talep,R,o):fermuar(talep,R,sis,o)}
+const TEKRAR=10,TOHUM=i=>100+i,SIST=['sinyal','akilli','tek','uyumlu','donel'];
+// bir senaryonun 10 tekrarı: her ölçüt için ortalama, standart sapma ve tek tek değerler
+function deney(sis,talep,o){const L=[];for(let i=0;i<TEKRAR;i++){const x=ozet(calistir(sis,talep,o,TOHUM(i)));x.top=x.gec+x.geo;L.push(x)}
+  const r={n:TEKRAR,runs:L,C:sis==='sinyal'?enIyiC(talep,o):null};
+  for(const k of['gec','geo','top','dur','yaya','risk']){const v=L.map(x=>x[k]),m=v.reduce((a,b)=>a+b,0)/v.length;r[k]=m;r[k+'_ss']=Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/(v.length-1))}
+  return r}
+function ozet(r){const n=r.arac.length||1,yb=r.yk.map(([a,b])=>b-a);
+  return{geo:r.arac.reduce((s,a)=>s+a.geo,0)/n,gec:r.arac.reduce((s,a)=>s+a.gec,0)/n,dur:100*r.arac.reduce((s,a)=>s+(a.dur?1:0),0)/n,
+    yaya:yb.length?yb.reduce((s,x)=>s+x,0)/yb.length:0,risk:r.risk}}
+
+// ---------- MODEL SONU ----------
+// ---------- ARAYÜZ ----------
+const $=id=>document.getElementById(id);
+const S={sis:'uyumlu',surucu:'insan',sec:null,dag:'esit',talep:900,uyum:.85,yaya:30,ihlal:.03,koruma:true,hiz:5,oyna:true,t:0,sim:null};
+const HIZLAR=[0.5,1,2,5,10];
+const AD={sinyal:'Trafik ışığı',akilli:'Akıllı ışık',tek:'Fermuar: tek araç',uyumlu:'Fermuar: uyumlu',donel:'Dönel kavşak'};
+const ISIK=s=>s==='sinyal'||s==='akilli',FERM=s=>s==='tek'||s==='uyumlu';
+const OT=S2=>S2==='otonom';
+const ops=(sr=S.surucu)=>({uyum:OT(sr)?1:S.uyum,yaya:S.yaya,ihlal:OT(sr)?0:S.ihlal,koruma:S.koruma,dag:S.dag,hata:OT(sr)?0.1:HATA});
+const YON={K:'Kuzey',G:'Güney',D:'Doğu',B:'Batı'},YONDEN={K:'Kuzeyden',G:'Güneyden',D:'Doğudan',B:'Batıdan'},HAR={sol:'sola dönüyor',duz:'düz gidiyor',sag:'sağa dönüyor'};
+const saat=t=>{const d=Math.floor(t/60),sn=Math.floor(t%60);return d+':'+String(sn).padStart(2,'0')};
+const fmt=(x,d=1)=>x.toFixed(d).replace('.',',');
+const RENK={tav:'#ffc400',dur:'#e5322d',ihl:'#e23ad8',kaza:'#e23ad8',yaya:'#1e88ff',ser:'#9aa3ab'};
+const MACIK={sinyal:'İki fazlı sabit süreli ışık. Yeşil yanan yönden araçlar geçer, diğerleri kırmızıda durup bekler. Sola dönen, karşıdan gelene yol verir.',
+  akilli:'Araç algılamalı ışık: yeşil, o yönde araç geldikçe uzar (en fazla 45 s); kuyruk biter ve karşıda bekleyen varsa hemen değişir.',
+  tek:'Her araca kavşağa gireceği an verilir; kavşakta aynı anda tek araç olur. Sarı araçlar tabeladaki hıza yavaşlayıp durmadan geçer.',
+  uyumlu:'Her araca kavşağa gireceği an verilir; birbirini kesmeyen araçlar birlikte geçer. Sarı araçlar tabeladaki hıza yavaşlayıp boşluğa tam zamanında varır.',
+  donel:'Tek şeritli dönel kavşak. Giren araç, dönel yoldaki araca yol verir; boşluk yoksa yol verme çizgisinde bekler.'};
+const SACIK={insan:'Sürücülerin bir kısmı tavsiyeye uymaz, uyanlar da kavşağa ortalama ±0,7 s hatayla varır. Bazıları kırmızıda geçer.',
+  otonom:'Bütün araçlar tavsiyeye uyar, kavşağa ±0,1 s hatayla varır, kimse kırmızıda geçmez. Araçlara hiçbir şey eklenmesi gerekmez; tabela hızını uygulayan bir sürüş sistemi yeter.'};
+function neden(a){const sis=S.sis;
+  if(a.radar)return 'Kırmızıda geçen bir sürücü yaklaşıyordu; radar onu fark etti ve bu araca kırmızı yaktı. Kaza önlendi.';
+  if(ISIK(sis))return a.yol?'Sola dönmek için karşıdan gelen araçlara yol verdi.':'Işık kırmızıydı ya da önündeki kuyruğu bekledi.';
+  if(sis==='donel')return a.cik?'Çıkıştaki yaya geçidinde yayaya yol verdi.':'Dönel yolda yeterli boşluk ya da yayanın geçmesi bekledi.';
+  if(!a.uydu)return 'Tavsiyeye uymadı ve kavşak doluydu; 50 m kontrol noktasında sarı-kırmızı yandı.';
+  return 'Kavşak çok doluydu; en düşük tavsiye hızıyla (15 km/sa) bile boşluğa yetişemedi.'}
+function hikaye(a){const ne=`${YONDEN[a.k]} gelen araç ${HAR[a.m]}`;
+  if(a.ihlal){const r=S.sim.riskler.filter(x=>x===a.t).length,f=S.sis==='tek'||S.sis==='uyumlu';
+    if(r)return[ 'kaza',`${ne}: kırmızıda geçti. ${r} çatışma önlenemedi (kaza riski).`];
+    return['ihl',f&&S.koruma?`${ne}: kırmızıda geçti. Radar fark etti, yolunu kesecek araçlar durduruldu.`:`${ne}: kırmızıda geçti; o an karşısına kimse çıkmadı.`]}
+  if(a.dur)return['dur',`${ne}: durmak zorunda kaldı, ${fmt(a.tg-a.t)} s bekledi. ${neden(a)}`];
+  if(a.vt)return['tav',`${ne}: ${Math.round(a.vt*3.6)} km/sa'e yavaşladı, durmadan geçti.`];
+  return['ser',`${ne}: hiç yavaşlamadan geçti.`]}
+
+function yeni(){S.sim=calistir(S.sis,S.talep,ops(),7);S.t=0;S.sec=null;S.olayN=-1;secCiz();
+  const ol=[];S.sim.arac.forEach((a,i)=>{a.id=i+1;const[tip,m]=hikaye(a);if(tip!=='ser')ol.push({t:a.ihlal?a.t:a.tg,tip,m})});
+  for(const[tq,ts,kol]of S.sim.yk)ol.push({t:ts,tip:'yaya',m:`${YON[kol]} kolunda yaya karşıya geçmeye başladı (${fmt(ts-tq,0)} s bekledi).`});
+  S.olay=ol.sort((a,b)=>a.t-b.t);
+  S.serit={};for(const k of KOL)S.serit[k]=S.sim.arac.filter(a=>a.k===k).sort((a,b)=>a.tg-b.tg);for(const a of S.sim.arac)a.dd=null}
+function arayuz(){for(const b of document.querySelectorAll('[data-m]'))b.setAttribute('aria-pressed',b.dataset.m===S.sis);
+  for(const b of document.querySelectorAll('[data-s]'))b.setAttribute('aria-pressed',b.dataset.s===S.surucu);
+  $('m-acik').textContent=MACIK[S.sis];$('s-acik').textContent=SACIK[S.surucu];
+  for(const b of document.querySelectorAll('[data-d]'))b.setAttribute('aria-pressed',b.dataset.d===S.dag);
+  $('o-talep').textContent=S.talep+' araç/saat';$('o-uyum').textContent='%'+Math.round(S.uyum*100);
+  $('o-yaya').textContent=S.yaya+' istek/saat';$('o-ihlal').textContent='%'+Math.round(S.ihlal*100);
+  const fm=FERM(S.sis),dn=S.sis==='donel';
+  const ot=OT(S.surucu);
+  for(const[id,ok]of[['uyum',fm&&!ot],['koruma',fm&&!ot],['ihlal',!dn&&!ot]]){$(id).disabled=!ok;(id==='koruma'?$(id):$(id).parentElement).style.opacity=ok?1:.45}
+  $('not-ayar').textContent=ot?'Otonom araçta sürücü davranışı ayarları kullanılmaz: herkes tavsiyeye uyar, kimse kırmızıda geçmez.':
+    dn?'Dönel kavşakta tavsiye sistemi ve kırmızıda geçen sürücü modeli yok; 4. bölümdeki ayarlar etkisiz.':
+    ISIK(S.sis)?'Trafik ışığında hız tavsiyesi yok; "tavsiyeye uyan sürücü" ve "ihlalci koruması" etkisiz.':'';
+  $('koruma').setAttribute('aria-pressed',S.koruma);$('koruma').textContent='İhlalci koruması: '+(S.koruma?'açık':'kapalı')}
+const bekle=()=>new Promise(r=>setTimeout(r,0));let kNo=0;
+async function karsilastir(){const no=++kNo,o=ops(),r={};$('k-alt').textContent='Hesaplanıyor…';
+  for(const s of SIST){await bekle();if(no!==kNo)return;r[s]=deney(s,S.talep,o)}
+  const ot=OT(S.surucu),pm=(m,sd,d=1)=>`${fmt(m,d)} ± ${fmt(sd,d)}`;
+  $('k-alt').textContent=(ot?`Saatte ${S.talep} araç (${S.dag==='esit'?'dört kol eşit':'ana yol %70'}) ve ${S.yaya} yaya isteği; bütün araçlar otonom: tavsiyeye tam uyuyor, kimse kırmızıda geçmiyor.`:
+    `Saatte ${S.talep} araç (${S.dag==='esit'?'dört kol eşit':'ana yol %70'}) ve ${S.yaya} yaya isteği; sürücülerin %${Math.round(S.uyum*100)}'i tavsiyeye uyuyor, %${Math.round(S.ihlal*100)}'i kurallara hiç uymuyor. Fermuarda ihlalci koruması ${S.koruma?'açık':'kapalı'}.`)+
+    ` Sabit ışık en iyi devre süresiyle (${r.sinyal.C} s) çalışıyor. Dönel kavşakta ihlalci modeli yok.`;
+  const bar=(v,max,txt,s,ic)=>`<div class="bar${s===S.sis?' sec':''}"><span>${AD[s]}</span><div><i style="width:${Math.min(100,v/max*100).toFixed(1)}%"></i>${ic||''}<em>${txt}</em></div></div>`;
+  const grafik=(id,alan,max,d,on,yok)=>{$(id).innerHTML=SIST.map(s=>{if(yok&&yok(s))return bar(0,1,'model yok',s);const v=r[s][alan],sd=r[s][alan+'_ss'];
+    return bar(v,max,v>max?`> ${fmt(max,0)} (tıkandı)`:on+pm(v,sd,d),s)}).join('')};
+  const mx=Math.max(60,Math.min(Math.max(...SIST.map(s=>r[s].top)),240));
+  $('c-gec').innerHTML=SIST.map(s=>{const g=r[s].gec,e=r[s].geo,T=r[s].top,w=x=>Math.min(100,x/mx*100).toFixed(1);
+    return bar(g,mx,T>mx?`> ${mx.toFixed(0)} tıkandı`:`${pm(T,r[s].top_ss)}  (${fmt(g)} + ${fmt(e)})`,s,`<i class="geo" style="left:${w(g)}%;width:${Math.max(0,Math.min(100-w(g),e/mx*100)).toFixed(1)}%"></i>`)}).join('');
+  grafik('c-dur','dur',100,0,'%');
+  grafik('c-yaya','yaya',Math.max(30,...SIST.map(s=>Math.min(r[s].yaya,120))),1,'');
+  grafik('c-risk','risk',Math.max(5,...SIST.map(s=>s==='donel'?0:r[s].risk)),1,'',s=>s==='donel');
+  {const f=sr=>deney('uyumlu',S.talep,ops(sr)),i=f('insan');await bekle();if(no!==kNo)return;const t=f('otonom');
+   $('k-fark').innerHTML=`<b>İnsan sürücü ile otonom araç (uyumlu fermuar):</b> araç başına kayıp süre ${pm(i.top,i.top_ss)} s → ${pm(t.top,t.top_ss)} s, durmak zorunda kalan %${Math.round(i.dur)} → %${Math.round(t.dur)}.`}}
+// ---------- DENEY TABLOSU ----------
+let dSon=null,dNo=0;
+async function tara(){const no=++dNo,v=$('aralik').value,o=ops();
+  const Ls=v==='150'?[300,450,600,750,900,1050,1200,1350,1500]:v==='ince'?[1150,1200,1250,1300,1350,1400]:Array.from({length:25},(_,i)=>300+50*i);
+  const ayar=`${OT(S.surucu)?'Otonom araç':'İnsan sürücü, uyum %'+Math.round(S.uyum*100)+', ihlal %'+Math.round(S.ihlal*100)+', koruma '+(S.koruma?'açık':'kapalı')}; ${S.dag==='esit'?'dört kol eşit':'ana yol %70 (K–G)'}; ${S.yaya} yaya/saat; 10 tekrar (tohum 100–109)`;
+  const sonuc=[];let n=0;const N=Ls.length*SIST.length;$('kopya').disabled=$('kopyaT').disabled=true;$('dDurum').textContent='Çalışıyor…';
+  for(const q of Ls){const row={q};for(const s of SIST){await bekle();if(no!==dNo)return;row[s]=deney(s,q,o);n++;$('ilerle').style.width=(100*n/N).toFixed(1)+'%'}sonuc.push(row);ciz(sonuc)}
+  dSon={sonuc,ayar};$('kopya').disabled=$('kopyaT').disabled=false;$('dDurum').textContent='Bitti. '+ayar}
+function ciz(sonuc){const h=`<tr><th rowspan="2">Araç/saat</th>${SIST.map(s=>`<th colspan="2">${AD[s]}</th>`).join('')}</tr><tr>${SIST.map(()=>'<th>Kayıp (s/araç)</th><th>Durma (%)</th>').join('')}</tr>`;
+  $('dt').innerHTML=h+sonuc.map(row=>{const en=SIST.reduce((b,s)=>row[s].top<row[b].top?s:b,SIST[0]);
+    return`<tr><td>${row.q}</td>${SIST.map(s=>{const x=row[s];if(x.top>240)return`<td class="tik">Tıkandı</td><td class="tik">${fmt(x.dur,0)}</td>`;
+      return`<td class="${s===en?'en':''}">${fmt(x.top)} ± ${fmt(x.top_ss)}</td><td>${fmt(x.dur,0)} ± ${fmt(x.dur_ss,0)}</td>`}).join('')}</tr>`}).join('')}
+const tsv=(ayrinti)=>{const{sonuc,ayar}=dSon,L=['Ayarlar\t'+ayar];
+  if(!ayrinti){L.push(['Araç/saat','Sistem','Çizgide gecikme (s)','SS','Kavşak içi ek süre (s)','SS','Toplam kayıp (s)','SS','Durma (%)','SS','Yaya bekleme (s)','SS','Çatışma (saatte)','SS','Işık devresi (s)'].join('\t'));
+    for(const row of sonuc)for(const s of SIST){const x=row[s];L.push([row.q,AD[s],...['gec','geo','top','dur','yaya','risk'].flatMap(k=>[fmt(x[k],2),fmt(x[k+'_ss'],2)]),x.C||''].join('\t'))}}
+  else{L.push(['Araç/saat','Sistem','Tekrar','Tohum','Çizgide gecikme (s)','Kavşak içi ek süre (s)','Toplam kayıp (s)','Durma (%)','Yaya bekleme (s)','Çatışma'].join('\t'));
+    for(const row of sonuc)for(const s of SIST)row[s].runs.forEach((x,i)=>L.push([row.q,AD[s],i+1,TOHUM(i),...['gec','geo','top','dur','yaya','risk'].map(k=>fmt(x[k],2))].join('\t')))}
+  return L.join('\n')};
+async function kopyala(ayrinti){const m=tsv(ayrinti),ta=$('kopyaAlan');try{await navigator.clipboard.writeText(m);$('dDurum').textContent='Kopyalandı. Excel\'de bir hücreye yapıştırın.';ta.style.display='none'}
+  catch(e){ta.value=m;ta.style.display='block';ta.focus();ta.select();$('dDurum').textContent='Otomatik kopyalanamadı: aşağıdaki kutudaki metni seçip kopyalayın.'}}
+$('tara').addEventListener('click',tara);$('kopya').addEventListener('click',()=>kopyala(false));$('kopyaT').addEventListener('click',()=>kopyala(true));
+let zt;function degisti(){arayuz();yeni();clearTimeout(zt);zt=setTimeout(karsilastir,120)}
+
+for(const b of document.querySelectorAll('[data-m]'))b.addEventListener('click',()=>{S.sis=b.dataset.m;degisti()});
+for(const b of document.querySelectorAll('[data-d]'))b.addEventListener('click',()=>{S.dag=b.dataset.d;degisti()});
+$('talep').addEventListener('input',e=>{S.talep=+e.target.value;degisti()});
+$('uyum').addEventListener('input',e=>{S.uyum=e.target.value/100;degisti()});
+$('yaya').addEventListener('input',e=>{S.yaya=+e.target.value;degisti()});
+$('ihlal').addEventListener('input',e=>{S.ihlal=e.target.value/100;degisti()});
+$('koruma').addEventListener('click',()=>{S.koruma=!S.koruma;degisti()});
+for(const b of document.querySelectorAll('[data-s]'))b.addEventListener('click',()=>{S.surucu=b.dataset.s;degisti()});
+const oynaYaz=()=>{$('oynat').textContent=S.oyna?'❚❚ Durdur':'▶ Oynat'};
+$('oynat').addEventListener('click',()=>{S.oyna=!S.oyna;oynaYaz()});
+$('hizlar').innerHTML=HIZLAR.map(h=>`<button data-h="${h}" aria-label="${String(h).replace('.',',')} kat hız">${String(h).replace('.',',')}×</button>`).join('');
+const hizYaz=()=>{for(const b of document.querySelectorAll('[data-h]'))b.setAttribute('aria-pressed',+b.dataset.h===S.hiz)};hizYaz();
+for(const b of document.querySelectorAll('[data-h]'))b.addEventListener('click',()=>{S.hiz=+b.dataset.h;hizYaz()});
+$('basa').addEventListener('click',()=>{S.t=0;S.olayN=-1;for(const a of S.sim.arac)a.dd=null});
+addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|BUTTON/.test(document.activeElement.tagName)){e.preventDefault();S.oyna=!S.oyna;oynaYaz()}});
+
+// ---------- ÇİZİM ----------
+const cv=$('sahne');let cx=cv.getContext('2d'),px=1,boy=600;
+const GOR=70; // her koldan görünen mesafe (m)
+function boyut(){const w=cv.clientWidth,dpr=Math.min(devicePixelRatio||1,2);cv.width=w*dpr;cv.height=w*dpr;boy=w*dpr;px=boy/(2*GOR+W)}
+const ro=new ResizeObserver(boyut);ro.observe(cv);
+const X=m=>boy/2+m*px; // merkezden metre -> piksel
+// giriş noktası, yön; çıkış noktası, yön (sağdan trafik). y aşağı pozitif
+const GIR={K:{p:[-3,-6],d:[0,1]},G:{p:[3,6],d:[0,-1]},D:{p:[6,-3],d:[-1,0]},B:{p:[-6,3],d:[1,0]}};
+const CIK={K:{p:[3,-6],d:[0,-1]},G:{p:[-3,6],d:[0,1]},D:{p:[6,3],d:[1,0]},B:{p:[-6,-3],d:[-1,0]}};
+const ON=6.8; // durma çizgisi + yarım araç: bekleyen aracın merkezi kavşak kenarından bu kadar geride
+// Dönel kavşak çizimi: yol verme çizgisi merkezden 19 m, dönel yol R=14 m
+const GIR_D={K:{p:[-3,-19],d:[0,1]},G:{p:[3,19],d:[0,-1]},D:{p:[19,-3],d:[-1,0]},B:{p:[-19,3],d:[1,0]}};
+const CIK_D={K:{p:[3,-19],d:[0,-1]},G:{p:[-3,19],d:[0,1]},D:{p:[19,3],d:[1,0]},B:{p:[-19,-3],d:[-1,0]}};
+const TETA={K:Math.PI/2,B:Math.PI,G:3*Math.PI/2,D:0},DEL=12*Math.PI/180,ON_D=2.25,T_S=S_D/V_C;
+const halka=f=>[RD*Math.cos(f),-RD*Math.sin(f)];
+const dn=()=>S.sis==='donel',gir=k=>(dn()?GIR_D:GIR)[k],cik=k=>(dn()?CIK_D:CIK)[k];
+function donelNokta(a,tl){const n=SEG[a.m],Tr=(n*Math.PI/2-2*DEL)/(Math.PI/2)*T_S,Tl=(a.tau-Tr)/2,g=GIR_D[a.k],c=CIK_D[CIKIS[a.k+'.'+a.m]];
+  const f0=TETA[a.k]+DEL,f1=TETA[a.k]+n*Math.PI/2-DEL,S0=[g.p[0]-g.d[0]*ON_D,g.p[1]-g.d[1]*ON_D];
+  const lerp=(A,B,p)=>({x:A[0]+(B[0]-A[0])*p,y:A[1]+(B[1]-A[1])*p,a:Math.atan2(B[1]-A[1],B[0]-A[0])});
+  if(tl<Tl)return lerp(S0,halka(f0),tl/Tl);
+  if(tl<Tl+Tr){const f=f0+(tl-Tl)/T_S*Math.PI/2,P=halka(f);return{x:P[0],y:P[1],a:Math.atan2(-Math.cos(f),-Math.sin(f))}}
+  return lerp(halka(f1),c.p,Math.min(1,(tl-Tl-Tr)/Tl))}
+function kutuNokta(a,p){if(dn())return donelNokta(a,p*a.tau);const g=GIR[a.k],p1=ON/(ON+YOL[a.m]);
+  if(p<p1){const s=ON*(1-p/p1);return{x:g.p[0]-g.d[0]*s,y:g.p[1]-g.d[1]*s,a:Math.atan2(g.d[1],g.d[0])}}
+  return egri(a,(p-p1)/(1-p1))}
+function egri(a,p){const g=GIR[a.k],c=CIK[CIKIS[a.k+'.'+a.m]],P0=g.p,P2=c.p;
+  if(a.m==='duz'){return{x:P0[0]+(P2[0]-P0[0])*p,y:P0[1]+(P2[1]-P0[1])*p,a:Math.atan2(g.d[1],g.d[0])}}
+  const P1=g.d[0]===0?[P0[0],P2[1]]:[P2[0],P0[1]],q=1-p;
+  const x=q*q*P0[0]+2*q*p*P1[0]+p*p*P2[0],y=q*q*P0[1]+2*q*p*P1[1]+p*p*P2[1];
+  const dx=2*q*(P1[0]-P0[0])+2*p*(P2[0]-P1[0]),dy=2*q*(P1[1]-P0[1])+2*p*(P2[1]-P1[1]);return{x,y,a:Math.atan2(dy,dx)}}
+function cikisKonum(a,t){
+  if(t>=a.tg+a.tau){const c=cik(CIKIS[a.k+'.'+a.m]),s=(t-a.tg-a.tau)*V0;if(s>GOR)return null;
+    return{x:c.p[0]+c.d[0]*s,y:c.p[1]+c.d[1]*s,a:Math.atan2(c.d[1],c.d[0])}}
+  return kutuNokta(a,(t-a.tg)/a.tau)}
+// Yaklaşan araçlar: istenen mesafe, sonra şeritte öndeki araca en az 7 m mesafe
+function yaklasan(t,dts){const out=[];
+  for(const k of KOL){const L=S.serit[k];let on=-7;
+    for(const a of L){if(a.tg<=t)continue;if(a.t-t>GOR/V0+40)break;
+      const serbest=a.dur?V0*(a.t-t):(a.tg-t)*(a.vt||V0);let d=a.dur?Math.max(serbest,0):serbest;
+      d=Math.max(d,on+7);
+      if(a.dd!=null&&d<a.dd)d=Math.max(d,a.dd-12*dts); // kuyruk ilerlerken yumuşak kayma
+      a.dd=d;on=d;a.bek=d>serbest+0.3;   // ileri gidemiyor: bekliyor
+      if(d<=GOR){const g=gir(k),e=d+(dn()?ON_D:ON);out.push([a,{x:g.p[0]-g.d[0]*e,y:g.p[1]-g.d[1]*e,a:Math.atan2(g.d[1],g.d[0])}])}}}
+  return out}
+function yol(){if(dn())return yolDonel();const c=cx,b=boy,m=X(0);
+  c.fillStyle='#5d7a52';c.fillRect(0,0,b,b);
+  c.fillStyle='#b9bec3';const kal=W*px+5*px;c.fillRect(0,m-kal/2-2*px,b,kal+4*px);c.fillRect(m-kal/2-2*px,0,kal+4*px,b);
+  c.fillStyle='#33383d';c.fillRect(0,X(-6),b,12*px);c.fillRect(X(-6),0,12*px,b);
+  // orta çizgi
+  c.strokeStyle='#ffc400';c.lineWidth=Math.max(1,.25*px);c.setLineDash([]);
+  for(const s of[-1,1]){c.beginPath();c.moveTo(X(0),X(s*6));c.lineTo(X(0),s<0?0:b);c.stroke();c.beginPath();c.moveTo(X(s*6),X(0));c.lineTo(s<0?0:b,X(0));c.stroke()}
+  // yaya geçitleri
+  c.fillStyle='rgba(255,255,255,.85)';const z=(x,y,w,h)=>c.fillRect(X(x),X(y),w*px,h*px);
+  for(let i=-5.5;i<6;i+=1.5){z(i,-9.5,.7,3);z(i,6.5,.7,3);z(-9.5,i,3,.7);z(6.5,i,3,.7)}
+  // durma çizgileri
+  c.fillStyle='#fff';z(-6,-10,6,.4);z(0,9.6,6,.4);z(9.6,-6,.4,6);z(-10,0,.4,6);
+  // fermuarda 50 m kontrol çizgisi
+  if(S.sis==='tek'||S.sis==='uyumlu'){c.setLineDash([3*px,3*px]);c.strokeStyle='#ffc400';c.lineWidth=.4*px;
+    const l=(x1,y1,x2,y2)=>{c.beginPath();c.moveTo(X(x1),X(y1));c.lineTo(X(x2),X(y2));c.stroke()};
+    l(-6,-56,0,-56);l(0,56,6,56);l(56,-6,56,0);l(-56,0,-56,6);c.setLineDash([]);
+    c.fillStyle='#ffc400';c.font=`600 ${Math.max(11,2.6*px)}px Barlow,sans-serif`;c.fillText('50 m kontrol',X(1),X(-57.5))}}
+function yolDonel(){const c=cx,b=boy,z=(x,y,w,h)=>c.fillRect(X(x),X(y),w*px,h*px);
+  c.fillStyle='#5d7a52';c.fillRect(0,0,b,b);
+  c.fillStyle='#b9bec3';c.fillRect(0,X(-8.5),b,17*px);c.fillRect(X(-8.5),0,17*px,b);c.beginPath();c.arc(X(0),X(0),19.5*px,0,7);c.fill();
+  c.fillStyle='#33383d';c.fillRect(0,X(-6),b,12*px);c.fillRect(X(-6),0,12*px,b);c.beginPath();c.arc(X(0),X(0),17.5*px,0,7);c.fill();
+  c.fillStyle='#d9dde1';c.beginPath();c.arc(X(0),X(0),11*px,0,7);c.fill();c.fillStyle='#5d7a52';c.beginPath();c.arc(X(0),X(0),10.2*px,0,7);c.fill();
+  // ayırıcı adacıklar ve orta çizgi
+  c.strokeStyle='#ffc400';c.lineWidth=Math.max(1,.25*px);
+  for(const[x1,y1,x2,y2]of[[0,-19,0,-1e3],[0,19,0,1e3],[19,0,1e3,0],[-19,0,-1e3,0]]){c.beginPath();c.moveTo(X(x1),X(y1));c.lineTo(X(Math.max(-GOR-W,Math.min(GOR+W,x2))),X(Math.max(-GOR-W,Math.min(GOR+W,y2))));c.stroke()}
+  c.fillStyle='#d9dde1';z(-.7,-25,1.4,7);z(-.7,18,1.4,7);z(18,-.7,7,1.4);z(-25,-.7,7,1.4);
+  // yaya geçitleri (merkezden 22–25 m) ve kesikli yol verme çizgileri
+  c.fillStyle='rgba(255,255,255,.85)';for(let i=-5.5;i<6;i+=1.5){z(i,-25,.7,3);z(i,22,.7,3);z(-25,i,3,.7);z(22,i,3,.7)}
+  c.setLineDash([1.2*px,1*px]);c.strokeStyle='#fff';c.lineWidth=.4*px;
+  for(const[x1,y1,x2,y2]of[[-6,-19,0,-19],[0,19,6,19],[19,-6,19,0],[-19,0,-19,6]]){c.beginPath();c.moveTo(X(x1),X(y1));c.lineTo(X(x2),X(y2));c.stroke()}
+  c.setLineDash([])}
+// Sabit katman (yol, çizgiler, binalar, ağaçlar) bir kez çizilir, her karede kopyalanır
+let bg=null,bgKey='';
+function arka(){const key=boy+'|'+S.sis;if(key!==bgKey){bg=document.createElement('canvas');bg.width=bg.height=boy;const keep=cx;cx=bg.getContext('2d');yol();cevre();cx=keep;bgKey=key}cx.drawImage(bg,0,0)}
+const BINA=[[18,18,13,11],[36,19,15,13],[56,18,17,12],[19,36,11,14],[38,38,18,16],[60,38,13,17],[20,56,12,16],[40,60,16,13],[60,60,14,14]];
+const AGAC=[[12.5,20],[12.5,31],[12.5,42],[20,12.5],[31,12.5],[42,12.5],[30,30],[52,31],[31,50]];
+function cevre(){const c=cx,dnm=dn();
+  for(const sx of[-1,1])for(const sy of[-1,1]){
+    for(const[x,y,w,h]of BINA){if(dnm&&Math.hypot(x,y)<27)continue;const x0=sx>0?x:-x-w,y0=sy>0?y:-y-h;
+      c.fillStyle='rgba(0,0,0,.22)';c.fillRect(X(x0+.8),X(y0+.8),w*px,h*px);
+      c.fillStyle='#cfc8bb';c.fillRect(X(x0),X(y0),w*px,h*px);c.fillStyle='#bdb4a5';c.fillRect(X(x0+1.2),X(y0+1.2),(w-2.4)*px,(h-2.4)*px);
+      c.fillStyle='#a79e8f';c.fillRect(X(x0+w/2-1.5),X(y0+h/2-1),3*px,2*px)}
+    for(const[x,y]of AGAC){if(dnm&&Math.hypot(x,y)<25)continue;const cx0=sx*x,cy0=sy*y;
+      c.fillStyle='rgba(0,0,0,.2)';c.beginPath();c.arc(X(cx0+.6),X(cy0+.6),2.5*px,0,7);c.fill();
+      c.fillStyle='#3d6b38';c.beginPath();c.arc(X(cx0),X(cy0),2.5*px,0,7);c.fill();c.fillStyle='#4f8a48';c.beginPath();c.arc(X(cx0-.6),X(cy0-.6),1.3*px,0,7);c.fill()}}}
+// Fermuarda yol kenarındaki LED tabela: tabelaya en yakın aracın numarası ve tavsiye hızı
+const TABELA_D=52;
+function tabelalar(t){if(!FERM(S.sis))return;const c=cx;
+  for(const k of KOL){const g=GIR[k],d=g.d,n=[-d[1],d[0]],P=[g.p[0]-d[0]*(TABELA_D+ON)+n[0]*9,g.p[1]-d[1]*(TABELA_D+ON)+n[1]*9];
+    let a=null,en=1e9;for(const v of S.serit[k]){if(v.tg<=t||v.dd==null||v.dd>GOR)continue;const u=Math.abs(v.dd-TABELA_D);if(u<en){en=u;a=v}}
+    const w=10,h=5.2,x0=P[0]-w/2,y0=P[1]-h/2;
+    c.strokeStyle='#6b7177';c.lineWidth=.35*px;c.beginPath();c.moveTo(X(P[0]-n[0]*3),X(P[1]-n[1]*3));c.lineTo(X(P[0]-n[0]*5.2),X(P[1]-n[1]*5.2));c.stroke();
+    c.fillStyle='#15181b';c.beginPath();c.roundRect(X(x0),X(y0),w*px,h*px,.6*px);c.fill();c.strokeStyle='#3a4046';c.lineWidth=.3*px;c.stroke();
+    let ust='–',alt='',ren='#ffc400';
+    if(a){ust='#'+a.id;if(a.ihlal){alt='—';ren='#e23ad8'}else if(a.dur&&!a.vt){alt='DUR';ren='#ff3b30'}else if(a.vt){alt=Math.round(a.vt*3.6)+' km/sa'}else{alt='40 km/sa';ren='#14d35c'}}
+    c.textAlign='center';c.fillStyle='#c9ced3';c.font=`600 ${1.6*px}px Barlow,sans-serif`;c.fillText(ust,X(P[0]),X(P[1]-.6));
+    c.fillStyle=ren;c.font=`700 ${2.1*px}px "Barlow Semi Condensed",sans-serif`;c.fillText(alt,X(P[0]),X(P[1]+1.9));c.textAlign='start'}}
+function isik(t){if(!ISIK(S.sis))return;const P=S.sim.P;
+  const ren=f=>({g:'#14d35c',y:'#ffc400',r:'#ff3b30'})[P.renk(f,t)[0]];
+  const kut=(x,y,f)=>{cx.fillStyle='#111';cx.beginPath();cx.roundRect(X(x)-1.6*px,X(y)-1.6*px,3.2*px,3.2*px,.8*px);cx.fill();
+    cx.fillStyle=ren(f);cx.beginPath();cx.arc(X(x),X(y),1.1*px,0,7);cx.fill()};
+  kut(-8,-12,0);kut(8,12,0);kut(12,-8,1);kut(-12,8,1)}
+// Yaya: geçtiği kolun yaya geçidinde, bir kaldırımdan diğerine 10 s'de yürür; sırası gelene kadar kaldırımda bekler
+const GECIT={K:[[-8,-8],[8,-8]],G:[[8,8],[-8,8]],D:[[8,-8],[8,8]],B:[[-8,8],[-8,-8]]};
+const GECIT_D={K:[[-7,-23.5],[7,-23.5]],G:[[7,23.5],[-7,23.5]],D:[[23.5,-7],[23.5,7]],B:[[-23.5,7],[-23.5,-7]]};
+function yayaCiz(t){for(const[tq,ts,kol]of S.sim.yk){if(t<tq||t>ts+YAYA_SURE)continue;
+    const[A,B]=(dn()?GECIT_D:GECIT)[kol],p=t<ts?0:(t-ts)/YAYA_SURE,x=A[0]+(B[0]-A[0])*p,y=A[1]+(B[1]-A[1])*p;
+    const yuru=t>=ts,sal=yuru?Math.sin(t*9)*.25:0;
+    cx.fillStyle=yuru?'#1e88ff':'#7fb6ff';cx.beginPath();cx.ellipse(X(x),X(y),.75*px,.5*px,0,0,7);cx.fill();
+    cx.fillStyle='#f1d3b3';cx.beginPath();cx.arc(X(x+sal),X(y-sal),.42*px,0,7);cx.fill();
+    cx.strokeStyle='#fff';cx.lineWidth=Math.max(1,.15*px);cx.beginPath();cx.ellipse(X(x),X(y),.75*px,.5*px,0,0,7);cx.stroke()}
+  // kaza riski uyarısı: son 4 saniyede çatışma olduysa
+  if(S.sim.riskler.some(r=>t>=r&&t<r+4)){cx.strokeStyle='#e23ad8';cx.lineWidth=.8*px;cx.beginPath();cx.arc(X(0),X(0),11*px,0,7);cx.stroke();
+    cx.fillStyle='#e23ad8';cx.font=`700 ${Math.max(13,3.2*px)}px Barlow,sans-serif`;cx.textAlign='center';cx.fillText('Kaza riski!',X(0),X(-13));cx.textAlign='start'}}
+let cizilen=[];
+cv.addEventListener('click',e=>{const r=cv.getBoundingClientRect(),k=boy/r.width,mx=((e.clientX-r.left)*k-boy/2)/px,my=((e.clientY-r.top)*k-boy/2)/px;
+  let en=null,ed=6;for(const[a,p]of cizilen){const d=Math.hypot(p.x-mx,p.y-my);if(d<ed){ed=d;en=a}}S.sec=en;secCiz()});
+cv.style.cursor='pointer';
+function secCiz(){const el=$('secili');if(!el)return;const a=S.sec;
+  if(!a){el.innerHTML='<h3>Araç kartı</h3><p>Kavşaktaki bir araca tıklayın: nereden gelip nereye gittiğini, ne kadar beklediğini ve neden beklediğini burada görün.</p>';return}
+  const t=S.t,dm=t<a.tg?(a.bek?'Bekliyor':a.vt?'Yavaşlayarak yaklaşıyor':'Yaklaşıyor'):t<a.tg+a.tau?'Kavşağın içinde':'Kavşaktan çıktı';
+  const sur=OT(S.surucu)?'Otonom':a.ihlal?'Kırmızıda geçen':!FERM(S.sis)?'İnsan':a.uydu?'İnsan, tavsiyeye uydu':'İnsan, tavsiyeye uymadı';
+  el.innerHTML=`<h3>Araç #${a.id}</h3><p>${hikaye(a)[1]}</p><dl>
+  <dt>Şu an</dt><dd>${dm}</dd><dt>Sürücü</dt><dd>${sur}</dd>
+  <dt>Çizgiye varış</dt><dd>${saat(a.t)}</dd><dt>Kavşağa giriş</dt><dd>${saat(a.tg)}</dd>
+  <dt>Tavsiye hızı</dt><dd>${a.vt?Math.round(a.vt*3.6)+' km/sa':'–'}</dd>
+  <dt>Çizgide kayıp</dt><dd>${fmt(a.gec)} s${a.dur?' (durdu)':''}</dd><dt>Kavşak içi ek süre</dt><dd>${fmt(a.geo)} s</dd></dl>${profilSVG(a)}`}
+// Aracın yaklaşık hız profili: 200 m'den kavşağın çıkışına kadar (fren 3 m/s², tavsiyede rahat fren 1,5 m/s², kalkış 2 m/s²)
+function profil(a){const ts=a.t-TAV_L/V0,P=[[ts,V0]],vg=a.ihlal?V0:S.sis==='donel'?V_C:GECIS[a.m],te=a.tg+a.tau;
+  if(a.dur&&!a.ihlal){const bs=a.t-V0/(2*B_FREN),bz=Math.min(bs+V0/B_FREN,a.tg);P.push([bs,V0],[bz,Math.max(0,V0-B_FREN*(bz-bs))],[a.tg,0]);
+    const ta=Math.min(a.tau,vg/A_HIZ);P.push([a.tg+ta,A_HIZ*ta],[te,Math.min(vg,A_HIZ*a.tau)])}
+  else{const v=a.vt||V0;if(a.vt)P.push([ts+(V0-v)/1.5,v]);const v1=Math.min(v,vg);if(v1<v)P.push([a.tg-(v-v1)/B_FREN,v]);P.push([a.tg,v1],[te,v1])}
+  const vs=P[P.length-1][1];P.push([te+(V0-vs)/A_HIZ,V0],[te+(V0-vs)/A_HIZ+3,V0]);return P}
+function profilSVG(a){const P=profil(a),t0=P[0][0],t1=P[P.length-1][0],W2=300,H2=96,l=30,b=16,xs=t=>l+(t-t0)/(t1-t0)*(W2-l-6),ys=v=>H2-b-v*3.6/45*(H2-b-8);
+  const yol=P.map(([t,v])=>`${xs(t).toFixed(1)},${ys(v).toFixed(1)}`).join(' '),k0=xs(a.tg),k1=xs(a.tg+a.tau),now=S.t>=t0&&S.t<=t1?xs(S.t):null;
+  return`<svg viewBox="0 0 ${W2} ${H2}" width="100%" role="img" aria-label="Aracın hız grafiği" style="margin-top:10px;display:block">
+  <rect x="${k0.toFixed(1)}" y="6" width="${Math.max(1,k1-k0).toFixed(1)}" height="${H2-b-6}" fill="currentColor" opacity=".08"/>
+  <text x="${((k0+k1)/2).toFixed(1)}" y="14" font-size="10" text-anchor="middle" fill="currentColor" opacity=".6">kavşak</text>
+  <line x1="${l}" x2="${W2-6}" y1="${ys(V0).toFixed(1)}" y2="${ys(V0).toFixed(1)}" stroke="currentColor" opacity=".25" stroke-dasharray="3 3"/>
+  <line x1="${l}" x2="${W2-6}" y1="${H2-b}" y2="${H2-b}" stroke="currentColor" opacity=".35"/>
+  <text x="${l-4}" y="${(ys(V0)+3).toFixed(1)}" font-size="10" text-anchor="end" fill="currentColor" opacity=".7">40</text>
+  <text x="${l-4}" y="${H2-b+3}" font-size="10" text-anchor="end" fill="currentColor" opacity=".7">0</text>
+  <text x="${l}" y="${H2-3}" font-size="10" fill="currentColor" opacity=".7">200 m</text>
+  <text x="${W2-6}" y="${H2-3}" font-size="10" text-anchor="end" fill="currentColor" opacity=".7">km/sa · zaman →</text>
+  <polyline points="${yol}" fill="none" stroke="#14a44d" stroke-width="2.2" stroke-linejoin="round"/>
+  ${now!=null?`<line x1="${now.toFixed(1)}" x2="${now.toFixed(1)}" y1="6" y2="${H2-b}" stroke="#2a6fdb" stroke-width="1.5"/>`:''}</svg>
+  <p style="color:var(--mut);margin-top:4px">Yaklaşık hız grafiği. Mavi çizgi şu anı gösterir.</p>`}
+function aracCiz(a,p){cizilen.push([a,p]);const c=cx;
+  if(a===S.sec){c.strokeStyle='#1e88ff';c.lineWidth=.6*px;c.beginPath();c.arc(X(p.x),X(p.y),4*px,0,7);c.stroke()}
+  const fren=a.tg>S.t&&(a.bek||a.vt||a.dur)&&!a.ihlal;
+  c.save();c.translate(X(p.x),X(p.y));c.rotate(p.a);const q=v=>v*px,rr=(x,y,w,h,r)=>{c.beginPath();c.roundRect(q(x),q(y),q(w),q(h),q(r));c.fill()};
+  c.fillStyle='rgba(0,0,0,.28)';rr(-2.05,-.75,4.6,2,.6);
+  c.fillStyle=a.ihlal?'#e23ad8':a.bek&&a.tg>S.t?'#e5322d':!a.uydu?'#9fb7ff':a.vt?'#ffc400':'#f4f6f8';rr(-2.25,-1,4.5,2,.55);
+  c.fillStyle='rgba(0,0,0,.10)';rr(-1.25,-.82,2.2,1.64,.35);
+  c.fillStyle='rgba(28,38,48,.82)';rr(.75,-.78,.75,1.56,.25);rr(-1.85,-.72,.55,1.44,.2);
+  c.fillStyle='#fff3c4';c.fillRect(q(2.05),q(-.85),q(.22),q(.42));c.fillRect(q(2.05),q(.43),q(.22),q(.42));
+  c.fillStyle=fren?'#ff2a2a':'#7d1d1d';c.fillRect(q(-2.32),q(-.88),q(.24),q(.45));c.fillRect(q(-2.32),q(.43),q(.24),q(.45));
+  if(fren){c.fillStyle='rgba(255,40,40,.28)';c.beginPath();c.arc(q(-2.6),0,q(1.1),0,7);c.fill()}
+  c.restore()}
+let son=performance.now();
+function kare(now){const dt=Math.min(.1,(now-son)/1000);son=now;
+  let dts=0;if(S.oyna&&S.sim){dts=dt*S.hiz;S.t+=dts;if(S.t>SURE){S.t=0;for(const a of S.sim.arac)a.dd=null}}
+  if(S.sim&&boy>0){arka();yayaCiz(S.t);isik(S.t);cizilen=[];
+    const yk_=yaklasan(S.t,dts);for(const[a,p]of yk_)aracCiz(a,p);
+    for(const a of S.sim.arac){if(a.tg>S.t)continue;if(a.tg+a.tau+GOR/V0<S.t)continue;const p=cikisKonum(a,S.t);if(p)aracCiz(a,p)}
+    tabelalar(S.t);
+    const gec=S.sim.arac.filter(a=>a.tg+a.tau<=S.t);
+    $('s-saat').textContent=saat(S.t);
+    $('s-arac').textContent=gec.length;
+    if(gec.length){$('s-gec').textContent=fmt(gec.reduce((x,a)=>x+a.gec,0)/gec.length);$('s-dur').textContent='%'+(100*gec.filter(a=>a.dur).length/gec.length).toFixed(0)}else{$('s-gec').textContent='–';$('s-dur').textContent='–'}
+    const yg=S.sim.yk.filter(y=>y[1]<=S.t);$('s-yaya').textContent=yg.length?fmt(yg.reduce((x,y)=>x+y[1]-y[0],0)/yg.length):'–';
+    $('s-risk').textContent=S.sim.riskler.filter(r=>r<=S.t).length;
+    // canlı durum şeridi
+    let ser=0,yav=0,bek=0;for(const[a]of yk_){if(a.bek)bek++;else if(a.vt)yav++;else ser++}
+    let d=`<span class="ana">${AD[S.sis]} · ${OT(S.surucu)?'otonom':'insan sürücü'}</span>`;
+    if(ISIK(S.sis)){const P=S.sim.P;for(const f of[0,1]){const[c,x]=P.renk(f,S.t);if(c==='g')d+=`<span>Yeşil: ${f?'Doğu–Batı':'Kuzey–Güney'} · ${P.akilli?Math.floor(x)+' s\'dir yanıyor':Math.ceil(x)+' s kaldı'}</span>`;else if(c==='y')d+=`<span>Sarı: ${f?'Doğu–Batı':'Kuzey–Güney'}</span>`}}
+    d+=`<span>Yaklaşan: ${ser} serbest · ${yav} yavaşlıyor · ${bek} bekliyor</span>`;
+    if(d!==S.dHtml){$('durum').innerHTML=d;S.dHtml=d}
+    // olay akışı
+    let n=0;{let lo=0,hi=S.olay.length;while(lo<hi){const m=(lo+hi)>>1;if(S.olay[m].t<=S.t)lo=m+1;else hi=m}n=lo}
+    if(n!==S.olayN){const yeniO=n>S.olayN&&S.olayN>=0;S.olayN=n;const son=S.olay.slice(Math.max(0,n-7),n).reverse();
+      $('olaylar').innerHTML=son.length?son.map((o,i)=>`<li class="${i===0&&yeniO?'yeni':''}"><time>${saat(o.t)}</time><i style="background:${RENK[o.tip]}"></i><span>${o.m}</span></li>`).join(''):'<li><time></time><i></i><span style="color:var(--mut)">Henüz bir şey olmadı. Durdurulan, yavaşlatılan araçlar ve yayalar burada görünür.</span></li>'}
+    if(S.sec&&(S.t*4|0)!==S.secT){S.secT=S.t*4|0;secCiz()}}
+  requestAnimationFrame(kare)}
+if(matchMedia('(prefers-reduced-motion: reduce)').matches){S.oyna=false;oynaYaz()}
+boyut();degisti();requestAnimationFrame(kare);
+}
+</script>
+</body>
+</html>
